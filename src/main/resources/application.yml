@@ -1,0 +1,14 @@
+spring:
+  application:
+    name: java-orm-mephi
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+server:
+  address: 127.0.0.1
+  error:
+    include-message: never
