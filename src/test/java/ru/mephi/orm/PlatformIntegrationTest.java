@@ -25,6 +25,13 @@ class PlatformIntegrationTest extends ApplicationContextTest {
     @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
     @Autowired ru.mephi.orm.service.CourseService courseService;
 
+    @Test void swaggerUiAndOpenApiSpecificationAreAvailable() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.paths['/api/courses']").exists());
+        mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+    }
+
     JsonNode request(MockHttpServletRequestBuilder request, Object body, int expected) throws Exception {
         if (body != null) request.contentType("application/json").content(json.writeValueAsBytes(body));
         String response = mvc.perform(request).andExpect(status().is(expected)).andReturn().getResponse().getContentAsString();
@@ -162,6 +169,47 @@ class PlatformIntegrationTest extends ApplicationContextTest {
         request(delete("/api/quizzes/{id}", id).param("teacherId", "" + f.teacher), null, 409);
     }
 
+    @Test void questionCrudPreservesSiblingQuestionIdsAndOptionsArePaged() throws Exception {
+        Fixture f = fixture();
+        long quiz = request(post("/api/modules/{id}/quiz", f.module), quizBody(f.teacher), 201).path("id").asLong();
+        long original = request(get("/api/quizzes/{id}/questions", quiz), null, 200).path("content").get(0).path("id").asLong();
+        long added = request(post("/api/quizzes/{id}/questions", quiz).param("teacherId", "" + f.teacher),
+                Map.of("text", "Second question", "options", List.of(Map.of("text", "Yes", "correct", true), Map.of("text", "No", "correct", false))), 201).path("id").asLong();
+        assertThat(request(get("/api/questions/{id}/options", added), null, 200).path("totalElements").asLong()).isEqualTo(2);
+        request(put("/api/questions/{id}", added).param("teacherId", "" + f.teacher),
+                Map.of("text", "Updated second", "options", List.of(Map.of("text", "Yes", "correct", true), Map.of("text", "No", "correct", false))), 200);
+        assertThat(request(get("/api/quizzes/{id}/questions", quiz), null, 200).path("content").get(0).path("id").asLong()).isEqualTo(original);
+        request(delete("/api/questions/{id}", added).param("teacherId", "" + f.teacher), null, 204);
+        assertThat(request(get("/api/quizzes/{id}/questions", quiz), null, 200).path("content").get(0).path("id").asLong()).isEqualTo(original);
+    }
+
+    @Test void questionEditsAreRejectedAfterQuizResult() throws Exception {
+        Fixture f = fixture(); enroll(f);
+        JsonNode quiz = request(post("/api/modules/{id}/quiz", f.module), quizBody(f.teacher), 201);
+        long question = quiz.path("questions").get(0).path("id").asLong();
+        request(post("/api/quizzes/{id}/submissions", quiz.path("id").asLong()), Map.of("studentId", f.student, "answers", Map.of()), 201);
+        request(put("/api/questions/{id}", question).param("teacherId", "" + f.teacher),
+                Map.of("text", "Changed", "options", List.of(Map.of("text", "Yes", "correct", true), Map.of("text", "No", "correct", false))), 409);
+    }
+
+    @Test void legacyQuestionOrderUsesStableIds() throws Exception {
+        Fixture f = fixture();
+        var inputs = java.util.stream.IntStream.range(0, 3).mapToObj(i -> Map.<String, Object>of("text", "Q" + i, "options",
+                List.of(Map.of("text", "Correct", "correct", true), Map.of("text", "Wrong", "correct", false)))).toList();
+        long quiz = request(post("/api/modules/{id}/quiz", f.module), Map.of("teacherId", f.teacher, "title", "Legacy", "questions", inputs), 201).path("id").asLong();
+        jdbc.update("update questions set order_index = null where quiz_id = ?", quiz);
+        var questions = request(get("/api/quizzes/{id}", quiz), null, 200).path("questions");
+        assertThat(questions.get(0).path("orderIndex").asInt()).isZero();
+        assertThat(questions.get(1).path("orderIndex").asInt()).isEqualTo(1);
+        assertThat(questions.get(2).path("orderIndex").asInt()).isEqualTo(2);
+    }
+
+    @Test void moduleAndLessonListsArePaged() throws Exception {
+        Fixture f = fixture();
+        assertThat(request(get("/api/courses/{id}/modules", f.course), null, 200).path("totalElements").asLong()).isEqualTo(1);
+        assertThat(request(get("/api/modules/{id}/lessons", f.module), null, 200).path("totalElements").asLong()).isEqualTo(1);
+    }
+
     Map<String, Object> quizBody(long teacher) {
         return Map.of("teacherId", teacher, "title", "JPA quiz", "questions", List.of(Map.of("text", "ORM?", "options", List.of(Map.of("text", "Mapping", "correct", true), Map.of("text", "Network", "correct", false)))));
     }
@@ -204,6 +252,18 @@ class PlatformIntegrationTest extends ApplicationContextTest {
         statistics.clear();
         assertThat(courseService.list(org.springframework.data.domain.PageRequest.of(0, 100)).content()).hasSizeGreaterThanOrEqualTo(3);
         assertThat(statistics.getPrepareStatementCount()).isLessThanOrEqualTo(3);
+    }
+
+    @Test void readingQuizLoadsOptionsWithoutOneQueryPerQuestion() throws Exception {
+        Fixture f = fixture();
+        List<Map<String, Object>> questions = java.util.stream.IntStream.range(0, 20).mapToObj(i ->
+                Map.<String, Object>of("text", "Question " + i, "options", List.of(
+                        Map.of("text", "Correct", "correct", true), Map.of("text", "Wrong", "correct", false)))).toList();
+        long quiz = request(post("/api/modules/{id}/quiz", f.module), Map.of("teacherId", f.teacher, "title", "Quiz", "questions", questions), 201).path("id").asLong();
+        var statistics = entityManagerFactory.unwrap(org.hibernate.SessionFactory.class).getStatistics();
+        statistics.clear();
+        assertThat(request(get("/api/quizzes/{id}", quiz), null, 200).path("questions")).hasSize(20);
+        assertThat(statistics.getPrepareStatementCount()).isLessThanOrEqualTo(4);
     }
 
     @org.junit.jupiter.params.ParameterizedTest

@@ -74,6 +74,11 @@ public class CourseService {
         course.getModules().add(module);
         return Views.of(modules.saveAndFlush(module));
     }
+    @Transactional(readOnly = true)
+    public PageView<ModuleView> modules(Long courseId, Pageable page) {
+        access.require(Course.class, courseId);
+        return PageView.of(modules.findByCourseId(courseId, page).map(Views::of));
+    }
     public ModuleView updateModule(Long id, @Valid ModuleInput input) {
         Module module = access.require(Module.class, id); access.teacher(module.getCourse(), input.teacherId());
         module.setTitle(input.title()); module.setOrderIndex(input.orderIndex()); modules.flush();
@@ -90,6 +95,11 @@ public class CourseService {
         Module module = access.require(Module.class, moduleId); access.teacher(module.getCourse(), input.teacherId());
         Lesson lesson = new Lesson(); lesson.setModule(module); fillLesson(lesson, input); module.getLessons().add(lesson);
         return Views.of(lessons.saveAndFlush(lesson));
+    }
+    @Transactional(readOnly = true)
+    public PageView<LessonView> lessons(Long moduleId, Pageable page) {
+        access.require(Module.class, moduleId);
+        return PageView.of(lessons.findByModuleId(moduleId, page).map(Views::of));
     }
     public LessonView updateLesson(Long id, @Valid LessonInput input) {
         Lesson lesson = access.require(Lesson.class, id); access.teacher(lesson.getModule().getCourse(), input.teacherId());

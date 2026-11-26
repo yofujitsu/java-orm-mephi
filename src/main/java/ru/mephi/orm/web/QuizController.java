@@ -24,6 +24,34 @@ public class QuizController {
         return quizzes.byModule(id);
     }
 
+    @GetMapping("/quizzes/{id}/questions")
+    public PageView<QuestionView> questions(@PathVariable Long id, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return quizzes.questions(id, Paging.of(page, size));
+    }
+
+    @PostMapping("/quizzes/{id}/questions")
+    @ResponseStatus(HttpStatus.CREATED)
+    public QuestionView addQuestion(@PathVariable Long id, @RequestParam Long teacherId, @Valid @RequestBody QuestionInput input) {
+        return quizzes.addQuestion(id, teacherId, input);
+    }
+
+    @GetMapping("/questions/{id}")
+    public QuestionView question(@PathVariable Long id) { return quizzes.question(id); }
+
+    @PutMapping("/questions/{id}")
+    public QuestionView updateQuestion(@PathVariable Long id, @RequestParam Long teacherId, @Valid @RequestBody QuestionInput input) {
+        return quizzes.updateQuestion(id, teacherId, input);
+    }
+
+    @DeleteMapping("/questions/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteQuestion(@PathVariable Long id, @RequestParam Long teacherId) { quizzes.deleteQuestion(id, teacherId); }
+
+    @GetMapping("/questions/{id}/options")
+    public PageView<OptionView> options(@PathVariable Long id, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return quizzes.options(id, Paging.of(page, size));
+    }
+
     @GetMapping("/quizzes/{id}")
     public QuizView get(@PathVariable Long id) {
         return quizzes.get(id);

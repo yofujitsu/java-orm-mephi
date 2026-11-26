@@ -25,7 +25,7 @@ public final class Views {
     public record AssignmentView(Long id, Long lessonId, String title, String description, Instant dueDate, int maxScore) {}
     public record SubmissionView(Long id, Long studentId, Long assignmentId, String content, Instant submittedAt, Integer score, String feedback, SubmissionStatus status) {}
     public record OptionView(Long id, String text) {}
-    public record QuestionView(Long id, String text, List<OptionView> options) {}
+    public record QuestionView(Long id, String text, int orderIndex, List<OptionView> options) {}
     public record QuizView(Long id, Long moduleId, String title, List<QuestionView> questions) {}
     public record QuizResult(Long id, Long studentId, Long quizId, int score, int totalQuestions, Instant takenAt) {}
     public record ReviewView(Long id, Long studentId, Long courseId, int rating, String comment, Instant createdAt) {}
@@ -41,7 +41,10 @@ public final class Views {
     public static EnrollmentView of(Enrollment e) { return new EnrollmentView(e.getId(), e.getStudent().getId(), e.getCourse().getId(), e.getEnrolledAt(), e.getStatus()); }
     public static AssignmentView of(Assignment e) { return new AssignmentView(e.getId(), e.getLesson().getId(), e.getTitle(), e.getDescription(), e.getDueDate(), e.getMaxScore()); }
     public static SubmissionView of(Submission e) { return new SubmissionView(e.getId(), e.getStudent().getId(), e.getAssignment().getId(), e.getContent(), e.getSubmittedAt(), e.getScore(), e.getFeedback(), e.getStatus()); }
-    public static QuizView of(Quiz e) { return new QuizView(e.getId(), e.getModule().getId(), e.getTitle(), e.getQuestions().stream().map(q -> new QuestionView(q.getId(), q.getText(), q.getOptions().stream().map(o -> new OptionView(o.getId(), o.getText())).toList())).toList()); }
+    public static QuestionView of(Question e) { return of(e, e.getOrderIndex() == null ? 0 : e.getOrderIndex()); }
+    public static QuestionView of(Question e, int fallbackOrder) { return new QuestionView(e.getId(), e.getText(), e.getOrderIndex() == null ? fallbackOrder : e.getOrderIndex(), e.getOptions().stream().map(Views::of).toList()); }
+    public static OptionView of(AnswerOption e) { return new OptionView(e.getId(), e.getText()); }
+    public static QuizView of(Quiz e) { return new QuizView(e.getId(), e.getModule().getId(), e.getTitle(), java.util.stream.IntStream.range(0, e.getQuestions().size()).mapToObj(i -> of(e.getQuestions().get(i), i)).toList()); }
     public static QuizResult of(QuizSubmission e) { return new QuizResult(e.getId(), e.getStudent().getId(), e.getQuiz().getId(), e.getScore(), e.getTotalQuestions(), e.getTakenAt()); }
     public static ReviewView of(CourseReview e) { return new ReviewView(e.getId(), e.getStudent().getId(), e.getCourse().getId(), e.getRating(), e.getComment(), e.getCreatedAt()); }
     public static SessionView of(LessonSession e) { return new SessionView(e.getId(), e.getLesson().getId(), e.getStartsAt(), e.getEndsAt(), e.getMeetingUrl()); }

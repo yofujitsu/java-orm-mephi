@@ -46,6 +46,11 @@ public class CourseController {
         return courses.addModule(id, input);
     }
 
+    @GetMapping("/courses/{id}/modules")
+    public PageView<ModuleView> modules(@PathVariable Long id, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return courses.modules(id, Paging.of(page, size));
+    }
+
     @GetMapping("/modules/{id}")
     public ModuleView module(@PathVariable Long id) {
         return courses.module(id);
@@ -66,6 +71,11 @@ public class CourseController {
     @ResponseStatus(HttpStatus.CREATED)
     public LessonView addLesson(@PathVariable Long id, @Valid @RequestBody LessonInput input) {
         return courses.addLesson(id, input);
+    }
+
+    @GetMapping("/modules/{id}/lessons")
+    public PageView<LessonView> lessons(@PathVariable Long id, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return courses.lessons(id, Paging.of(page, size));
     }
 
     @GetMapping("/lessons/{id}")

@@ -29,7 +29,7 @@ public class AssignmentService {
         return Views.of(assignments.saveAndFlush(assignment));
     }
     public AssignmentView update(Long id, @Valid AssignmentInput input) {
-        Assignment assignment = access.require(Assignment.class, id);
+        Assignment assignment = assignments.findLockedById(id).orElseThrow(() -> new DomainException(DomainException.Kind.NOT_FOUND, "Assignment not found"));
         access.teacher(assignment.getLesson().getModule().getCourse(), input.teacherId());
         if (input.maxScore() != assignment.getMaxScore() && submissions.findByAssignmentId(id, org.springframework.data.domain.PageRequest.of(0, 1)).hasContent())
             throw new DomainException(DomainException.Kind.CONFLICT, "Cannot change maximum score after submissions");
@@ -52,14 +52,15 @@ public class AssignmentService {
         assignments.delete(assignment); assignments.flush();
     }
     public SubmissionView submit(Long assignmentId, @Valid SubmissionInput input) {
-        Assignment assignment = access.require(Assignment.class, assignmentId);
+        Assignment assignment = assignments.findLockedById(assignmentId).orElseThrow(() -> new DomainException(DomainException.Kind.NOT_FOUND, "Assignment not found"));
         User student = access.student(assignment.getLesson().getModule().getCourse(), input.studentId());
         if (submissions.existsByStudentIdAndAssignmentId(student.getId(), assignmentId))
             throw new DomainException(DomainException.Kind.CONFLICT, "Only one submission per assignment is allowed");
-        if (clock.instant().isAfter(assignment.getDueDate())) throw new IllegalArgumentException("Assignment deadline has passed");
+        var submittedAt = clock.instant();
+        if (submittedAt.isAfter(assignment.getDueDate())) throw new IllegalArgumentException("Assignment deadline has passed");
         Submission submission = new Submission();
         submission.setStudent(student); submission.setAssignment(assignment); submission.setContent(input.content());
-        submission.setSubmittedAt(clock.instant()); submission.setStatus(SubmissionStatus.SUBMITTED);
+        submission.setSubmittedAt(submittedAt); submission.setStatus(SubmissionStatus.SUBMITTED);
         return Views.of(submissions.saveAndFlush(submission));
     }
     public SubmissionView grade(Long id, @Valid GradeInput input) {
